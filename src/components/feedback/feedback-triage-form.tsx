@@ -30,19 +30,27 @@ function SaveButton() {
   );
 }
 
-export function FeedbackTriageForm({ item }: { item: FeedbackItem }) {
+export function FeedbackTriageForm({
+  item,
+  idSuffix = 'mobile',
+}: {
+  item: FeedbackItem;
+  idSuffix?: string;
+}) {
   const [state, formAction] = useActionState(updateFeedbackTriage, initialState);
+  const statusId = `feedback-status-${item.id}-${idSuffix}`;
+  const noteId = `feedback-note-${item.id}-${idSuffix}`;
 
   return (
     <form action={formAction} className="grid gap-3 border-t border-border pt-4">
       <input type="hidden" name="feedbackId" value={item.id} />
       <div className="grid gap-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
         <div className="grid gap-2">
-          <label htmlFor={`feedback-status-${item.id}`} className="text-xs font-semibold">
+          <label htmlFor={statusId} className="text-xs font-semibold">
             Status
           </label>
           <select
-            id={`feedback-status-${item.id}`}
+            id={statusId}
             name="status"
             defaultValue={item.status}
             className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
@@ -55,11 +63,11 @@ export function FeedbackTriageForm({ item }: { item: FeedbackItem }) {
           </select>
         </div>
         <div className="grid gap-2">
-          <label htmlFor={`feedback-note-${item.id}`} className="text-xs font-semibold">
+          <label htmlFor={noteId} className="text-xs font-semibold">
             Admin note <span className="font-normal text-muted-foreground">optional</span>
           </label>
           <Textarea
-            id={`feedback-note-${item.id}`}
+            id={noteId}
             name="adminNote"
             rows={2}
             maxLength={2000}

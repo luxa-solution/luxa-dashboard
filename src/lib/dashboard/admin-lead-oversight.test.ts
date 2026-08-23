@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { partitionAdminLeadWorkspace } from './admin-lead-oversight';
 import type { LeadListItem } from './types';
 
-function lead(id: string, createdBy?: string): LeadListItem {
+function lead(
+  id: string,
+  createdBy?: string,
+  ownerUserId: string | undefined = createdBy,
+): LeadListItem {
   return {
     id,
     created_at: '2026-08-18T08:00:00.000Z',
@@ -15,7 +19,7 @@ function lead(id: string, createdBy?: string): LeadListItem {
     status: 'new',
     origin: createdBy ? 'manual' : 'website',
     created_by: createdBy,
-    owner_user_id: createdBy,
+    owner_user_id: ownerUserId,
     locale: 'en',
     pathname: '/dashboard/leads/new',
     priority: 'review_next',
@@ -56,5 +60,51 @@ describe('partitionAdminLeadWorkspace', () => {
 
     expect(result.salesLeadGroups).toHaveLength(1);
     expect(result.salesLeadGroups[0]!.leads).toEqual([]);
+  });
+
+  it('groups claimed inbound leads under their current sales owner', () => {
+    const result = partitionAdminLeadWorkspace(
+      [lead('claimed', undefined, 'sales-1')],
+      [
+        {
+          id: 'sales-1',
+          displayName: 'Ada Sales',
+          email: 'ada@example.com',
+          status: 'active',
+        },
+      ],
+    );
+
+    expect(result.adminLeads).toEqual([]);
+    expect(result.salesLeadGroups[0]!.leads.map((item) => item.id)).toEqual(['claimed']);
+  });
+
+  it('uses the current owner when a sales-authored lead is reassigned', () => {
+    const result = partitionAdminLeadWorkspace(
+      [lead('reassigned', 'sales-1', 'sales-2')],
+      [
+        {
+          id: 'sales-1',
+          displayName: 'Ada Sales',
+          email: 'ada@example.com',
+          status: 'active',
+        },
+        {
+          id: 'sales-2',
+          displayName: 'Mina Sales',
+          email: 'mina@example.com',
+          status: 'active',
+        },
+      ],
+    );
+
+    expect(
+      result.salesLeadGroups.find((group) => group.member.id === 'sales-1')?.leads,
+    ).toEqual([]);
+    expect(
+      result.salesLeadGroups
+        .find((group) => group.member.id === 'sales-2')
+        ?.leads.map((item) => item.id),
+    ).toEqual(['reassigned']);
   });
 });

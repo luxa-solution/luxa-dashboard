@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 
 import { requirePermission } from '@/lib/auth/workspace';
 import {
+  deleteWorkspaceFeedback,
   insertWorkspaceFeedback,
   updateWorkspaceFeedback,
 } from '@/lib/feedback/repository';
@@ -130,4 +131,29 @@ export async function updateFeedbackTriage(
   revalidatePath('/dashboard/feedback');
 
   return { message: 'Feedback triage updated.', success: true };
+}
+
+export async function deleteFeedback(
+  _state: FeedbackTriageState,
+  formData: FormData,
+): Promise<FeedbackTriageState> {
+  await requirePermission('feedback.manage');
+  const id = String(formData.get('feedbackId') ?? '').trim();
+
+  if (!isUuid(id)) {
+    return { message: 'Choose a valid feedback item.' };
+  }
+
+  try {
+    const deleted = await deleteWorkspaceFeedback(id);
+
+    if (!deleted) return { message: 'That feedback item no longer exists.' };
+  } catch (error) {
+    console.error('Workspace feedback deletion failed', error);
+    return { message: 'The feedback could not be deleted. Try again.' };
+  }
+
+  revalidatePath('/dashboard/feedback');
+
+  return { message: 'Feedback deleted.', success: true };
 }
