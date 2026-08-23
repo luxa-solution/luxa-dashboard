@@ -25,14 +25,15 @@ export function partitionAdminLeadWorkspace(
   const adminLeads: LeadListItem[] = [];
 
   leads.forEach((lead) => {
-    const creator = lead.created_by ? salesMembersById.get(lead.created_by) : undefined;
+    const salesMemberId = lead.owner_user_id ?? lead.created_by;
+    const salesMember = salesMemberId ? salesMembersById.get(salesMemberId) : undefined;
 
-    if (!creator) {
+    if (!salesMember) {
       adminLeads.push(lead);
       return;
     }
 
-    salesLeadGroups.get(creator.id)?.leads.push(lead);
+    salesLeadGroups.get(salesMember.id)?.leads.push(lead);
   });
 
   return {

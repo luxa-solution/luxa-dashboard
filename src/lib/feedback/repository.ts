@@ -179,3 +179,16 @@ export async function updateWorkspaceFeedback(input: {
   if (error) throw new Error(error.message);
   return Boolean(data);
 }
+
+export async function deleteWorkspaceFeedback(id: string) {
+  const supabase = getSupabaseAdminClient();
+  const { data, error } = await supabase
+    .from('workspace_feedback')
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  return Boolean(data);
+}

@@ -17,6 +17,14 @@ import { LeadStatusBadge } from '@/components/leads/lead-status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import type { SalesLeadGroup } from '@/lib/dashboard/admin-lead-oversight';
 import type { LeadListItem } from '@/lib/dashboard/types';
 import {
@@ -28,7 +36,7 @@ import {
 const pageSize = 8;
 
 type DisplayLead = LeadListItem & {
-  creatorName?: string;
+  salesExecutiveName?: string;
 };
 
 function LeadCollection({
@@ -51,7 +59,7 @@ function LeadCollection({
     if (!deferredSearch) return leads;
 
     return leads.filter((lead) =>
-      [lead.name, lead.email, lead.company, lead.creatorName]
+      [lead.name, lead.email, lead.company, lead.salesExecutiveName]
         .filter(Boolean)
         .some((value) => value?.toLowerCase().includes(deferredSearch)),
     );
@@ -91,8 +99,8 @@ function LeadCollection({
               <thead className="border-b border-border bg-muted/25 text-[0.625rem] font-semibold tracking-[0.1em] text-muted-foreground uppercase">
                 <tr>
                   <th className="px-6 py-3.5">Lead</th>
-                  {leads.some((lead) => lead.creatorName) ? (
-                    <th className="px-5 py-3.5">Created by</th>
+                  {leads.some((lead) => lead.salesExecutiveName) ? (
+                    <th className="px-5 py-3.5">Sales executive</th>
                   ) : null}
                   <th className="px-5 py-3.5">Stage</th>
                   <th className="px-5 py-3.5">Latest interaction</th>
@@ -116,9 +124,9 @@ function LeadCollection({
                         </span>
                       </Link>
                     </td>
-                    {leads.some((item) => item.creatorName) ? (
+                    {leads.some((item) => item.salesExecutiveName) ? (
                       <td className="px-5 py-4 text-xs font-medium text-foreground">
-                        {lead.creatorName || 'Former teammate'}
+                        {lead.salesExecutiveName || 'Former teammate'}
                       </td>
                     ) : null}
                     <td className="px-5 py-4">
@@ -176,11 +184,11 @@ function LeadCollection({
                   <LeadStatusBadge status={lead.status} />
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-4 border-t border-border pt-4 text-xs">
-                  {lead.creatorName ? (
+                  {lead.salesExecutiveName ? (
                     <div>
-                      <p className="text-muted-foreground">Created by</p>
+                      <p className="text-muted-foreground">Sales executive</p>
                       <p className="mt-1 font-semibold text-foreground">
-                        {lead.creatorName}
+                        {lead.salesExecutiveName}
                       </p>
                     </div>
                   ) : null}
@@ -270,7 +278,10 @@ export function AdminLeadSections({
   salesLeadGroups: SalesLeadGroup[];
 }) {
   const salesLeads = salesLeadGroups.flatMap((group) =>
-    group.leads.map((lead) => ({ ...lead, creatorName: group.member.displayName })),
+    group.leads.map((lead) => ({
+      ...lead,
+      salesExecutiveName: group.member.displayName,
+    })),
   );
 
   return (
@@ -328,7 +339,7 @@ export function AdminLeadSections({
                 <Badge variant="outline">{salesLeads.length} leads</Badge>
               </div>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
-                Inspect what each executive created and the current follow-up state
+                Inspect each executive's assigned pipeline and current follow-up state
                 without changing their working records.
               </p>
             </div>
@@ -340,64 +351,150 @@ export function AdminLeadSections({
           </div>
 
           {salesLeadGroups.length ? (
-            <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {salesLeadGroups.map(({ member, leads }) => {
-                const activeLeads = leads.filter(
-                  (lead) => !['won', 'lost', 'spam'].includes(lead.status),
-                ).length;
-                const recentTouch = leads
-                  .map((lead) => lead.updated_at)
-                  .sort((first, second) => second.localeCompare(first))[0];
+            <>
+              <div className="mt-5 hidden overflow-hidden rounded-lg border border-border lg:block">
+                <Table>
+                  <TableHeader className="bg-muted/25">
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead>Sales executive</TableHead>
+                      <TableHead>Access</TableHead>
+                      <TableHead className="text-right">Assigned</TableHead>
+                      <TableHead className="text-right">Active</TableHead>
+                      <TableHead>Last activity</TableHead>
+                      <TableHead className="text-right">Detail</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {salesLeadGroups.map(({ member, leads }) => {
+                      const activeLeads = leads.filter(
+                        (lead) => !['won', 'lost', 'spam'].includes(lead.status),
+                      ).length;
+                      const recentTouch = leads
+                        .map((lead) => lead.updated_at)
+                        .sort((first, second) => second.localeCompare(first))[0];
 
-                return (
-                  <Link
-                    key={member.id}
-                    href={`/dashboard/team/${member.id}`}
-                    className="group rounded-lg border border-border bg-background p-4 transition-[border-color,background-color,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-primary/35 hover:bg-primary/3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
-                          <UserRound className="size-4" aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-foreground group-hover:text-primary">
-                            {member.displayName}
+                      return (
+                        <TableRow key={member.id}>
+                          <TableCell>
+                            <Link
+                              href={`/dashboard/team/${member.id}`}
+                              className="group inline-flex max-w-xs items-center gap-3 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                            >
+                              <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+                                <UserRound className="size-4" aria-hidden="true" />
+                              </span>
+                              <span className="min-w-0">
+                                <span className="block truncate font-semibold text-foreground group-hover:text-primary">
+                                  {member.displayName}
+                                </span>
+                                <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                                  {member.email}
+                                </span>
+                              </span>
+                            </Link>
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={
+                                member.status === 'active'
+                                  ? 'teal'
+                                  : member.status === 'frozen'
+                                    ? 'destructive'
+                                    : 'warm'
+                              }
+                            >
+                              {member.status === 'active'
+                                ? 'Active'
+                                : member.status === 'frozen'
+                                  ? 'Frozen'
+                                  : 'Invite pending'}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right font-semibold text-foreground tabular-nums">
+                            {leads.length}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold text-foreground tabular-nums">
+                            {activeLeads}
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {recentTouch
+                              ? formatRelativeTime(recentTouch)
+                              : 'No activity'}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button asChild variant="ghost" size="sm">
+                              <Link href={`/dashboard/team/${member.id}`}>
+                                View activity
+                                <ArrowRight aria-hidden="true" />
+                              </Link>
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:hidden">
+                {salesLeadGroups.map(({ member, leads }) => {
+                  const activeLeads = leads.filter(
+                    (lead) => !['won', 'lost', 'spam'].includes(lead.status),
+                  ).length;
+                  const recentTouch = leads
+                    .map((lead) => lead.updated_at)
+                    .sort((first, second) => second.localeCompare(first))[0];
+
+                  return (
+                    <Link
+                      key={member.id}
+                      href={`/dashboard/team/${member.id}`}
+                      className="group rounded-lg border border-border bg-background p-4 transition-[border-color,background-color,transform] duration-200 ease-out hover:-translate-y-0.5 hover:border-primary/35 hover:bg-primary/3 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-primary">
+                            <UserRound className="size-4" aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-foreground group-hover:text-primary">
+                              {member.displayName}
+                            </p>
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                              {member.email}
+                            </p>
+                          </div>
+                        </div>
+                        <ArrowRight
+                          className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
+                          aria-hidden="true"
+                        />
+                      </div>
+                      <div className="mt-4 grid grid-cols-3 gap-2 border-t border-border pt-3 text-xs">
+                        <div>
+                          <p className="text-muted-foreground">Assigned</p>
+                          <p className="mt-1 font-semibold text-foreground tabular-nums">
+                            {leads.length}
                           </p>
-                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                            {member.email}
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">Active</p>
+                          <p className="mt-1 font-semibold text-foreground tabular-nums">
+                            {activeLeads}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">Last touch</p>
+                          <p className="mt-1 truncate font-semibold text-foreground">
+                            {recentTouch ? formatRelativeTime(recentTouch) : 'None'}
                           </p>
                         </div>
                       </div>
-                      <ArrowRight
-                        className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary"
-                        aria-hidden="true"
-                      />
-                    </div>
-                    <div className="mt-4 grid grid-cols-3 gap-2 border-t border-border pt-3 text-xs">
-                      <div>
-                        <p className="text-muted-foreground">Created</p>
-                        <p className="mt-1 font-semibold text-foreground tabular-nums">
-                          {leads.length}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-muted-foreground">Active</p>
-                        <p className="mt-1 font-semibold text-foreground tabular-nums">
-                          {activeLeads}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-muted-foreground">Last touch</p>
-                        <p className="mt-1 truncate font-semibold text-foreground">
-                          {recentTouch ? formatRelativeTime(recentTouch) : 'None'}
-                        </p>
-                      </div>
-                    </div>
-                  </Link>
-                );
-              })}
-            </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            </>
           ) : (
             <div className="mt-5 flex items-center gap-3 rounded-lg border border-dashed border-border px-4 py-4 text-sm text-muted-foreground">
               <CalendarClock className="size-4 shrink-0" aria-hidden="true" />
@@ -409,8 +506,8 @@ export function AdminLeadSections({
         <LeadCollection
           leads={salesLeads}
           readOnly
-          emptyTitle="No sales-created leads yet"
-          emptyDescription="Leads created by sales executives will appear here automatically."
+          emptyTitle="No sales-assigned leads yet"
+          emptyDescription="Leads owned by sales executives will appear here automatically."
           searchPlaceholder="Search sales leads or an executive"
         />
       </section>
