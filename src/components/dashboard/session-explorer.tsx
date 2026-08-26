@@ -1,6 +1,6 @@
 'use client';
 
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,6 +9,7 @@ import {
   ListTree,
   Monitor,
   Search,
+  UserRound,
 } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -31,12 +32,23 @@ import type {
 } from '@/lib/dashboard/types';
 
 type SessionExplorerProps = {
-  initialData: AnalyticsSessionPage | null;
   dateRange: DateRangeKey;
+};
+
+type SessionFilters = {
+  device: string;
+  region: string;
+  sort: 'lastAt' | 'views' | 'events' | 'visits';
 };
 
 type SessionsResponse = { data: AnalyticsSessionPage };
 type SessionDetailResponse = { data: AnalyticsSessionDetail };
+
+const defaultSessionFilters: SessionFilters = {
+  device: '',
+  region: '',
+  sort: 'lastAt',
+};
 
 const dateFormatter = new Intl.DateTimeFormat('en', {
   dateStyle: 'medium',
@@ -58,19 +70,36 @@ function location(session: AnalyticsSession) {
   );
 }
 
-function sessionSearchUrl(dateRange: DateRangeKey, page: number, search: string) {
+function sessionSlug(sessionId: string) {
+  const compactId = sessionId.replaceAll('-', '').toUpperCase();
+
+  return `Session ${compactId.slice(0, 4)}-${compactId.slice(4, 8)}`;
+}
+
+function sessionSearchUrl(
+  dateRange: DateRangeKey,
+  page: number,
+  search: string,
+  filters: SessionFilters,
+) {
   const params = new URLSearchParams({ range: dateRange, page: String(page) });
 
   if (search) params.set('search', search);
+  if (filters.device) params.set('device', filters.device);
+  if (filters.region) params.set('region', filters.region);
+  params.set('sort', filters.sort);
 
   return `/api/dashboard/analytics/sessions?${params}`;
 }
 
-export function SessionExplorer({ initialData, dateRange }: SessionExplorerProps) {
-  const [sessionPage, setSessionPage] = useState(initialData);
+export function SessionExplorer({ dateRange }: SessionExplorerProps) {
+  const [sessionPage, setSessionPage] = useState<AnalyticsSessionPage | null>(null);
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [filters, setFilters] = useState<SessionFilters>(defaultSessionFilters);
+  const [appliedFilters, setAppliedFilters] =
+    useState<SessionFilters>(defaultSessionFilters);
+  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<AnalyticsSession | null>(null);
   const [detail, setDetail] = useState<AnalyticsSessionDetail | null>(null);
@@ -81,21 +110,33 @@ export function SessionExplorer({ initialData, dateRange }: SessionExplorerProps
     Math.ceil((sessionPage?.count ?? 0) / (sessionPage?.pageSize ?? 20)),
   );
 
-  async function loadPage(page: number, nextSearch = appliedSearch) {
-    setIsLoading(true);
-    setError('');
-
-    try {
-      const response = await fetch(sessionSearchUrl(dateRange, page, nextSearch), {
-        cache: 'no-store',
-      });
+  const requestPage = useCallback(
+    async function requestPage(
+      page: number,
+      nextSearch: string,
+      nextFilters: SessionFilters,
+    ) {
+      const response = await fetch(
+        sessionSearchUrl(dateRange, page, nextSearch, nextFilters),
+        { cache: 'no-store' },
+      );
       const payload = (await response.json()) as SessionsResponse | { error?: string };
 
       if (!response.ok || !('data' in payload)) {
         throw new Error('error' in payload ? payload.error : 'Unable to load sessions');
       }
 
-      setSessionPage(payload.data);
+      return payload.data;
+    },
+    [dateRange],
+  );
+
+  async function loadPage(page: number, nextSearch: string, nextFilters: SessionFilters) {
+    setIsLoading(true);
+    setError('');
+
+    try {
+      setSessionPage(await requestPage(page, nextSearch, nextFilters));
     } catch (loadError) {
       setError(
         loadError instanceof Error ? loadError.message : 'Unable to load sessions',
@@ -104,6 +145,29 @@ export function SessionExplorer({ initialData, dateRange }: SessionExplorerProps
       setIsLoading(false);
     }
   }
+
+  useEffect(() => {
+    let cancelled = false;
+
+    void requestPage(1, '', defaultSessionFilters)
+      .then((data) => {
+        if (!cancelled) setSessionPage(data);
+      })
+      .catch((loadError: unknown) => {
+        if (!cancelled) {
+          setError(
+            loadError instanceof Error ? loadError.message : 'Unable to load sessions',
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [requestPage]);
 
   async function openSession(session: AnalyticsSession) {
     setSelected(session);
@@ -139,7 +203,8 @@ export function SessionExplorer({ initialData, dateRange }: SessionExplorerProps
     const nextSearch = search.trim();
 
     setAppliedSearch(nextSearch);
-    void loadPage(1, nextSearch);
+    setAppliedFilters(filters);
+    void loadPage(1, nextSearch, filters);
   }
 
   const activity = detail?.activity
@@ -161,7 +226,10 @@ export function SessionExplorer({ initialData, dateRange }: SessionExplorerProps
             pages and controlled events it produced.
           </p>
         </div>
-        <form className="flex w-full gap-2 lg:max-w-sm" onSubmit={handleSearch}>
+        <form
+          className="grid w-full gap-2 sm:grid-cols-2 lg:max-w-3xl lg:grid-cols-[minmax(170px,1fr)_130px_minmax(140px,0.8fr)_150px_80px]"
+          onSubmit={handleSearch}
+        >
           <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -172,8 +240,45 @@ export function SessionExplorer({ initialData, dateRange }: SessionExplorerProps
               aria-label="Search anonymous sessions"
             />
           </div>
+          <select
+            value={filters.device}
+            onChange={(event) =>
+              setFilters((current) => ({ ...current, device: event.target.value }))
+            }
+            className="h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+            aria-label="Filter sessions by device"
+          >
+            <option value="">All devices</option>
+            <option value="desktop">Desktop</option>
+            <option value="mobile">Mobile</option>
+            <option value="tablet">Tablet</option>
+          </select>
+          <Input
+            value={filters.region}
+            onChange={(event) =>
+              setFilters((current) => ({ ...current, region: event.target.value }))
+            }
+            placeholder="Region (e.g. US-NY)"
+            aria-label="Filter sessions by region"
+          />
+          <select
+            value={filters.sort}
+            onChange={(event) =>
+              setFilters((current) => ({
+                ...current,
+                sort: event.target.value as SessionFilters['sort'],
+              }))
+            }
+            className="h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground"
+            aria-label="Sort sessions"
+          >
+            <option value="lastAt">Latest activity</option>
+            <option value="views">Most page views</option>
+            <option value="events">Most events</option>
+            <option value="visits">Most visits</option>
+          </select>
           <Button type="submit" variant="secondary" disabled={isLoading}>
-            Search
+            Apply
           </Button>
         </form>
       </div>
@@ -187,6 +292,7 @@ export function SessionExplorer({ initialData, dateRange }: SessionExplorerProps
       <Table>
         <TableHeader>
           <TableRow>
+            <TableHead>Visitor</TableHead>
             <TableHead>Last activity</TableHead>
             <TableHead>Location</TableHead>
             <TableHead>Device</TableHead>
@@ -204,6 +310,21 @@ export function SessionExplorer({ initialData, dateRange }: SessionExplorerProps
                 className="cursor-pointer"
                 onClick={() => void openSession(session)}
               >
+                <TableCell>
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full border border-primary/20 bg-primary/10 text-primary">
+                      <UserRound className="size-4" aria-hidden />
+                    </span>
+                    <div>
+                      <p className="font-semibold text-foreground">
+                        {sessionSlug(session.id)}
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Anonymous visitor
+                      </p>
+                    </div>
+                  </div>
+                </TableCell>
                 <TableCell>
                   <p className="font-semibold text-foreground">
                     {dateFormatter.format(new Date(session.lastAt))}
@@ -245,7 +366,7 @@ export function SessionExplorer({ initialData, dateRange }: SessionExplorerProps
           ) : (
             <TableRow>
               <TableCell
-                colSpan={7}
+                colSpan={8}
                 className="h-48 text-center text-sm text-muted-foreground"
               >
                 {isLoading
@@ -269,7 +390,13 @@ export function SessionExplorer({ initialData, dateRange }: SessionExplorerProps
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => void loadPage(Math.max(1, (sessionPage?.page ?? 1) - 1))}
+            onClick={() =>
+              void loadPage(
+                Math.max(1, (sessionPage?.page ?? 1) - 1),
+                appliedSearch,
+                appliedFilters,
+              )
+            }
             disabled={isLoading || !sessionPage || sessionPage.page <= 1}
           >
             <ChevronLeft /> Previous
@@ -282,7 +409,11 @@ export function SessionExplorer({ initialData, dateRange }: SessionExplorerProps
             size="sm"
             variant="outline"
             onClick={() =>
-              void loadPage(Math.min(totalPages, (sessionPage?.page ?? 1) + 1))
+              void loadPage(
+                Math.min(totalPages, (sessionPage?.page ?? 1) + 1),
+                appliedSearch,
+                appliedFilters,
+              )
             }
             disabled={isLoading || !sessionPage || sessionPage.page >= totalPages}
           >
@@ -293,16 +424,24 @@ export function SessionExplorer({ initialData, dateRange }: SessionExplorerProps
 
       <Sheet open={Boolean(selected)} onOpenChange={(open) => !open && setSelected(null)}>
         <SheetContent side="right" className="max-w-2xl overflow-y-auto p-0 sm:max-w-2xl">
-          <div className="border-b border-border px-6 py-6 pr-14">
-            <p className="text-[0.6875rem] font-semibold tracking-[0.12em] text-primary uppercase">
-              Session detail
-            </p>
-            <SheetTitle className="mt-2 text-xl tracking-[-0.03em]">
-              {selected ? location(selected) : 'Anonymous session'}
-            </SheetTitle>
-            <SheetDescription className="mt-2">
-              Anonymous Umami activity; identity and unrestricted custom properties are
-              excluded.
+          <div className="border-b border-border bg-muted/20 px-6 py-6 pr-14">
+            <div className="flex items-center gap-3">
+              <span className="grid size-11 place-items-center rounded-full border border-primary/20 bg-primary/10 text-primary">
+                <UserRound className="size-5" aria-hidden />
+              </span>
+              <div>
+                <p className="text-[0.6875rem] font-semibold tracking-[0.12em] text-primary uppercase">
+                  Anonymous visitor
+                </p>
+                <SheetTitle className="mt-1 text-xl tracking-[-0.03em]">
+                  {selected ? sessionSlug(selected.id) : 'Session detail'}
+                </SheetTitle>
+              </div>
+            </div>
+            <SheetDescription className="mt-4 max-w-lg">
+              {selected
+                ? `${location(selected)} · first seen ${dateFormatter.format(new Date(selected.firstAt))}`
+                : 'Anonymous Umami activity; identity and unrestricted custom properties are excluded.'}
             </SheetDescription>
           </div>
           {isLoadingDetail ? (

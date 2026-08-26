@@ -118,7 +118,7 @@ export async function createLead(
   const facebookUrl = normalizeHttpUrl(normalizeOptionalValue(formData, 'facebookUrl'));
   const errors: NonNullable<CreateLeadState['errors']> = {};
 
-  if (!fullName) errors.fullName = 'Enter the lead’s full name.';
+  if (!fullName) errors.fullName = 'Enter the primary contact’s name.';
   if (!/^\S+@\S+\.\S+$/.test(email)) errors.email = 'Enter a valid email address.';
   if (!company) errors.company = 'Enter the company or organization.';
   if (!projectType) errors.projectType = 'Describe the opportunity or project.';
@@ -208,7 +208,7 @@ export async function updateLeadRecord(
   const errors: NonNullable<LeadRecordState['errors']> = {};
 
   if (fullName.length < 2 || fullName.length > 120) {
-    errors.fullName = 'Enter a complete name of 2–120 characters.';
+    errors.fullName = 'Enter the primary contact name (2–120 characters).';
   }
   if (email.length > 320 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     errors.email = 'Enter a valid work email address.';

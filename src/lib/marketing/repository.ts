@@ -8,13 +8,12 @@ import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import type { CampaignChannel } from './tracking';
 import type {
   AttributionModel,
-  CampaignMetrics,
   CampaignOverview,
   CampaignRange,
   MarketingCampaign,
   MarketingLink,
 } from './types';
-import { emptyCampaignMetrics } from './types';
+import { addCampaignMetrics, emptyCampaignMetrics } from './types';
 
 type CampaignRow = {
   id: string;
@@ -73,12 +72,6 @@ function linkFromRow(row: LinkRow): MarketingLink {
     archivedAt: row.archived_at ?? undefined,
     metrics: emptyCampaignMetrics(),
   };
-}
-
-function addMetrics(target: CampaignMetrics, source: CampaignMetrics) {
-  for (const key of Object.keys(target) as Array<keyof CampaignMetrics>) {
-    target[key] += source[key];
-  }
 }
 
 export async function getCampaignOverview(
@@ -165,7 +158,7 @@ export async function getCampaignOverview(
         if (lead.status === 'lost') link.metrics.lost += 1;
         if (lead.status === 'spam') link.metrics.spam += 1;
       }
-      addMetrics(metrics, link.metrics);
+      addCampaignMetrics(metrics, link.metrics);
     }
 
     return {
@@ -183,7 +176,7 @@ export async function getCampaignOverview(
   const totals = { ...emptyCampaignMetrics(), activeCampaigns: 0 };
   for (const campaign of campaigns) {
     if (!campaign.archivedAt) totals.activeCampaigns += 1;
-    addMetrics(totals, campaign.metrics);
+    addCampaignMetrics(totals, campaign.metrics);
   }
 
   return { campaigns, totals, analyticsAvailable: analytics.available };

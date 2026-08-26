@@ -191,6 +191,17 @@ type UmamiSessionProperty = {
   booleanValue?: boolean | null;
 };
 
+type SessionPageOptions = {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  browser?: string;
+  country?: string;
+  device?: string;
+  region?: string;
+  orderBy?: 'lastAt' | 'firstAt' | 'views' | 'events' | 'visits';
+};
+
 type UmamiConfig = {
   apiUrl: string;
   websiteId: string;
@@ -400,6 +411,83 @@ function labelValue(value: string) {
     .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
+const usStateNames: Record<string, string> = {
+  AL: 'Alabama',
+  AK: 'Alaska',
+  AZ: 'Arizona',
+  AR: 'Arkansas',
+  CA: 'California',
+  CO: 'Colorado',
+  CT: 'Connecticut',
+  DE: 'Delaware',
+  FL: 'Florida',
+  GA: 'Georgia',
+  HI: 'Hawaii',
+  ID: 'Idaho',
+  IL: 'Illinois',
+  IN: 'Indiana',
+  IA: 'Iowa',
+  KS: 'Kansas',
+  KY: 'Kentucky',
+  LA: 'Louisiana',
+  ME: 'Maine',
+  MD: 'Maryland',
+  MA: 'Massachusetts',
+  MI: 'Michigan',
+  MN: 'Minnesota',
+  MS: 'Mississippi',
+  MO: 'Missouri',
+  MT: 'Montana',
+  NE: 'Nebraska',
+  NV: 'Nevada',
+  NH: 'New Hampshire',
+  NJ: 'New Jersey',
+  NM: 'New Mexico',
+  NY: 'New York',
+  NC: 'North Carolina',
+  ND: 'North Dakota',
+  OH: 'Ohio',
+  OK: 'Oklahoma',
+  OR: 'Oregon',
+  PA: 'Pennsylvania',
+  RI: 'Rhode Island',
+  SC: 'South Carolina',
+  SD: 'South Dakota',
+  TN: 'Tennessee',
+  TX: 'Texas',
+  UT: 'Utah',
+  VT: 'Vermont',
+  VA: 'Virginia',
+  WA: 'Washington',
+  WV: 'West Virginia',
+  WI: 'Wisconsin',
+  WY: 'Wyoming',
+  DC: 'District of Columbia',
+};
+
+const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
+
+function countryLabel(value: string) {
+  try {
+    return countryNames.of(value.toUpperCase()) ?? value;
+  } catch {
+    return value;
+  }
+}
+
+function regionLabel(value: string) {
+  const [country, subdivision] = value.toUpperCase().split(/[-_]/, 2);
+
+  if (!country || !subdivision) return labelValue(value);
+
+  const countryName = countryLabel(country);
+  const subdivisionName = country === 'US' ? usStateNames[subdivision] : undefined;
+
+  return subdivisionName
+    ? `${subdivisionName}, ${countryName}`
+    : `${countryName} (${subdivision})`;
+}
+
 function toSummary(
   values: Array<{
     value?: string | number;
@@ -432,7 +520,8 @@ function toSummary(
     .slice(0, limit)
     .map((item) => ({
       key: item.key,
-      label: labelValue(item.key),
+      label:
+        context === 'Visitors by region' ? regionLabel(item.key) : labelValue(item.key),
       value: item.value,
       context,
     }));
@@ -450,8 +539,11 @@ function sessionSummary(session: UmamiSession): AnalyticsSession {
     device: session.device ?? 'Unknown device',
     screen: session.screen ?? 'Unknown screen',
     language: session.language ?? 'Unknown language',
-    country: session.country ?? 'Unknown country',
-    region: session.region ?? session.subdivision1 ?? 'Unknown region',
+    country: session.country ? countryLabel(session.country) : 'Unknown country',
+    region:
+      (session.region ?? session.subdivision1)
+        ? regionLabel(session.region ?? session.subdivision1 ?? '')
+        : 'Unknown region',
     city: session.city ?? 'Unknown city',
     firstAt,
     lastAt,
@@ -748,7 +840,7 @@ function isSessionId(value: string) {
 
 export async function getUmamiSessionPage(
   dateRangeKey: DateRangeKey,
-  options: { page?: number; pageSize?: number; search?: string } = {},
+  options: SessionPageOptions = {},
 ): Promise<AnalyticsSessionPage | null> {
   const config = getConfig();
 
@@ -760,10 +852,19 @@ export async function getUmamiSessionPage(
   const page = Math.max(1, Math.floor(options.page ?? 1));
   const pageSize = Math.min(50, Math.max(10, Math.floor(options.pageSize ?? 20)));
   const search = options.search?.trim().slice(0, 120);
+  const filters = Object.fromEntries(
+    (['browser', 'country', 'device', 'region'] as const).flatMap((key) => {
+      const value = options[key]?.trim().slice(0, 80);
+
+      return value ? [[key, value]] : [];
+    }),
+  );
   const params = rangeParams(startAt, endAt, {
     page: String(page),
     pageSize: String(pageSize),
     ...(search ? { search } : {}),
+    ...(options.orderBy ? { orderBy: options.orderBy } : {}),
+    ...filters,
   });
   const result = await requestJson<UmamiSessionPage>(
     config,
