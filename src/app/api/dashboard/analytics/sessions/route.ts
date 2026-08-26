@@ -13,6 +13,16 @@ function pageNumber(value: string | null) {
   return Number.isFinite(parsed) ? Math.max(1, parsed) : 1;
 }
 
+function sessionFilter(value: string | null) {
+  return value?.trim().slice(0, 80) || undefined;
+}
+
+function sessionSort(value: string | null) {
+  return ['lastAt', 'firstAt', 'views', 'events', 'visits'].includes(value ?? '')
+    ? (value as 'lastAt' | 'firstAt' | 'views' | 'events' | 'visits')
+    : 'lastAt';
+}
+
 export async function GET(request: Request) {
   if (!(await getAdminUser())) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 });
@@ -36,7 +46,10 @@ export async function GET(request: Request) {
     const data = await getDashboardSessionPage(filters, {
       page: pageNumber(url.searchParams.get('page')),
       pageSize: 20,
-      search: url.searchParams.get('search') ?? undefined,
+      search: sessionFilter(url.searchParams.get('search')),
+      device: sessionFilter(url.searchParams.get('device')),
+      region: sessionFilter(url.searchParams.get('region')),
+      orderBy: sessionSort(url.searchParams.get('sort')),
     });
 
     if (!data) {

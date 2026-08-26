@@ -57,3 +57,9 @@ export const emptyCampaignMetrics = (): CampaignMetrics => ({
   lost: 0,
   spam: 0,
 });
+
+export function addCampaignMetrics(target: CampaignMetrics, source: CampaignMetrics) {
+  for (const key of Object.keys(emptyCampaignMetrics()) as Array<keyof CampaignMetrics>) {
+    target[key] += source[key];
+  }
+}

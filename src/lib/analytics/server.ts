@@ -65,7 +65,14 @@ export const getDashboardAnalytics = cache(async (filters: AnalyticsFilters = {}
 
 export async function getDashboardSessionPage(
   filters: AnalyticsFilters = {},
-  options: { page?: number; pageSize?: number; search?: string } = {},
+  options: {
+    page?: number;
+    pageSize?: number;
+    search?: string;
+    device?: string;
+    region?: string;
+    orderBy?: 'lastAt' | 'firstAt' | 'views' | 'events' | 'visits';
+  } = {},
 ) {
   const normalized = normalizeAnalyticsFilters(filters);
 

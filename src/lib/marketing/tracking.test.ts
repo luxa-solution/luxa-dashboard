@@ -6,8 +6,19 @@ import {
   publicCampaignUrl,
   toTrackingSlug,
 } from './tracking';
+import { addCampaignMetrics, emptyCampaignMetrics } from './types';
 
 describe('campaign tracking values', () => {
+  it('never folds the active campaign count into numeric campaign metrics', () => {
+    const totals = { ...emptyCampaignMetrics(), activeCampaigns: 2 };
+    const metrics = { ...emptyCampaignMetrics(), redirectRequests: 3 };
+
+    addCampaignMetrics(totals, metrics);
+
+    expect(totals).toMatchObject({ activeCampaigns: 2, redirectRequests: 3 });
+    expect(Number.isNaN(totals.activeCampaigns)).toBe(false);
+  });
+
   it('normalizes names into stable lowercase slugs', () => {
     expect(toTrackingSlug(' Q4 Platform Audit — Education ')).toBe(
       'q4-platform-audit-education',

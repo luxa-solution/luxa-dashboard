@@ -28,11 +28,7 @@ import { SourcePerformance } from '@/components/dashboard/source-performance';
 import { WebVitalsPanel } from '@/components/dashboard/web-vitals-panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  getDashboardAnalytics,
-  getDashboardSessionPage,
-  normalizeAnalyticsFilters,
-} from '@/lib/analytics/server';
+import { getDashboardAnalytics, normalizeAnalyticsFilters } from '@/lib/analytics/server';
 import type { DateRangeKey } from '@/lib/analytics/types';
 import { getAdminUser } from '@/lib/auth/admin';
 
@@ -66,12 +62,7 @@ export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps
     project: params?.project,
     funnel: params?.funnel,
   });
-  const analyticsRequest = getDashboardAnalytics(filters);
-  const sessionsRequest = getDashboardSessionPage(filters).catch(() => null);
-  const [analytics, initialSessions] = await Promise.all([
-    analyticsRequest,
-    sessionsRequest,
-  ]);
+  const analytics = await getDashboardAnalytics(filters);
   const signalCount = analytics.availability.available.length;
   const totalSignals = signalCount + analytics.availability.unavailable.length;
 
@@ -154,11 +145,7 @@ export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps
         title="Anonymous session detail"
         description="A paginated, searchable view of the anonymous sessions Umami records. Select a row to see pages, controlled events, and privacy-safe context."
       >
-        <SessionExplorer
-          key={filters.dateRange}
-          initialData={initialSessions}
-          dateRange={filters.dateRange}
-        />
+        <SessionExplorer key={filters.dateRange} dateRange={filters.dateRange} />
       </DashboardSection>
 
       <DashboardSection
