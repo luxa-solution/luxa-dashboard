@@ -2,6 +2,7 @@ import 'server-only';
 
 import { cache } from 'react';
 
+import { getUmamiSessionDetail, getUmamiSessionPage } from '@/lib/analytics/umami';
 import { defaultDashboardDateRange } from '@/lib/dashboard/config';
 import { getAnalyticsOverview, getDashboardOverview } from '@/lib/dashboard/queries';
 
@@ -61,6 +62,24 @@ export const getDashboardAnalytics = cache(async (filters: AnalyticsFilters = {}
 
   return getAnalyticsOverview(normalized.dateRange);
 });
+
+export async function getDashboardSessionPage(
+  filters: AnalyticsFilters = {},
+  options: { page?: number; pageSize?: number; search?: string } = {},
+) {
+  const normalized = normalizeAnalyticsFilters(filters);
+
+  return getUmamiSessionPage(normalized.dateRange, options);
+}
+
+export async function getDashboardSessionDetail(
+  sessionId: string,
+  filters: AnalyticsFilters = {},
+) {
+  const normalized = normalizeAnalyticsFilters(filters);
+
+  return getUmamiSessionDetail(sessionId, normalized.dateRange);
+}
 
 export async function getDashboardMetrics(filters: AnalyticsFilters = {}) {
   const analytics = await getDashboardAnalytics(filters);

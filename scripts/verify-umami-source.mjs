@@ -110,95 +110,155 @@ const reportParameters = {
   timezone: 'UTC',
 };
 
-const checks = await Promise.all([
-  request('stats', `/websites/${websiteId}/stats?${range}&compare=prev`),
-  request('pageviews', `/websites/${websiteId}/pageviews?${range}&compare=prev`),
-  request('active', `/websites/${websiteId}/active`),
-  request('realtime', `/realtime/${websiteId}`),
-  request('events-series', `/websites/${websiteId}/events/series?${range}`),
-  request('events-stats', `/websites/${websiteId}/events/stats?${range}`),
-  request('paths-expanded', `/websites/${websiteId}/metrics/expanded?${range}&type=path`),
-  request('entry-pages', `/websites/${websiteId}/metrics?${range}&type=entry`),
-  request('exit-pages', `/websites/${websiteId}/metrics?${range}&type=exit`),
-  request('channels', `/websites/${websiteId}/metrics?${range}&type=channel`),
-  request('devices', `/websites/${websiteId}/metrics?${range}&type=device`),
-  request('countries', `/websites/${websiteId}/metrics?${range}&type=country`),
-  request('weekly', `/websites/${websiteId}/sessions/weekly?${range}`),
-  request('session-stats', `/websites/${websiteId}/sessions/stats?${range}`),
-  request('event-properties', `/websites/${websiteId}/event-data/fields?${range}`),
-  request(
-    'form-values',
-    `/websites/${websiteId}/event-data/values?${range}&event=lead_audit_submitted&propertyName=submission_type`,
-  ),
-  request(
-    'conversion-source-values',
-    `/websites/${websiteId}/event-data/values?${range}&event=schedule_clicked&propertyName=source`,
-  ),
-  request(
-    'legacy-form-values',
-    `/websites/${websiteId}/event-data/values?${range}&event=lead_form_submitted&propertyName=form`,
-  ),
-  request(
-    'legacy-conversion-source-values',
-    `/websites/${websiteId}/event-data/values?${range}&event=book_call_clicked&propertyName=placement`,
-  ),
-  request('performance-report', '/reports/performance', {
-    ...reportBase,
-    type: 'performance',
-    parameters: reportParameters,
-  }),
-  request('funnel-report', '/reports/funnel', {
-    ...reportBase,
-    type: 'funnel',
-    parameters: {
-      ...reportParameters,
-      steps: [
-        { type: 'path', value: '/audit' },
-        { type: 'event', value: 'lead_audit_started' },
-        { type: 'event', value: 'lead_audit_submitted' },
-      ],
-      window: 30,
-    },
-  }),
-  request('legacy-funnel-report', '/reports/funnel', {
-    ...reportBase,
-    type: 'funnel',
-    parameters: {
-      ...reportParameters,
-      steps: [
-        { type: 'path', value: '/audit' },
-        { type: 'event', value: 'lead_form_started' },
-        { type: 'event', value: 'lead_form_submitted' },
-      ],
-      window: 30,
-    },
-  }),
-  request('attribution-report', '/reports/attribution', {
-    ...reportBase,
-    type: 'attribution',
-    parameters: {
-      ...reportParameters,
-      model: 'first-click',
-      type: 'event',
-      step: 'lead_audit_submitted',
-    },
-  }),
-  request('legacy-attribution-report', '/reports/attribution', {
-    ...reportBase,
-    type: 'attribution',
-    parameters: {
-      ...reportParameters,
-      model: 'first-click',
-      type: 'event',
-      step: 'lead_form_submitted',
-    },
-  }),
-  request('utm-report', '/reports/utm', {
-    ...reportBase,
-    type: 'utm',
-    parameters: reportParameters,
-  }),
+async function requestFirstSessionDetails() {
+  try {
+    const response = await fetch(
+      `${apiUrl}/websites/${websiteId}/sessions?${range}&page=1&pageSize=1`,
+      {
+        headers,
+        signal: AbortSignal.timeout(12_000),
+      },
+    );
+    const payload = await response.json().catch(() => null);
+    const sessionId =
+      payload &&
+      typeof payload === 'object' &&
+      Array.isArray(payload.data) &&
+      typeof payload.data[0]?.id === 'string'
+        ? payload.data[0].id
+        : null;
+
+    if (!response.ok || !sessionId) {
+      return [
+        {
+          name: 'session-detail-probe',
+          ok: response.ok,
+          status: response.status,
+          skipped: response.ok,
+        },
+      ];
+    }
+
+    return Promise.all([
+      request('session-detail', `/websites/${websiteId}/sessions/${sessionId}`),
+      request(
+        'session-activity',
+        `/websites/${websiteId}/sessions/${sessionId}/activity?${range}`,
+      ),
+      request(
+        'session-properties',
+        `/websites/${websiteId}/sessions/${sessionId}/properties`,
+      ),
+    ]);
+  } catch (error) {
+    return [
+      {
+        name: 'session-detail-probe',
+        ok: false,
+        status: 0,
+        error: error instanceof Error ? error.name : 'UnknownError',
+      },
+    ];
+  }
+}
+
+const [checks, sessionDetailChecks] = await Promise.all([
+  Promise.all([
+    request('stats', `/websites/${websiteId}/stats?${range}&compare=prev`),
+    request('pageviews', `/websites/${websiteId}/pageviews?${range}&compare=prev`),
+    request('active', `/websites/${websiteId}/active`),
+    request('realtime', `/realtime/${websiteId}`),
+    request('events-series', `/websites/${websiteId}/events/series?${range}`),
+    request('events-stats', `/websites/${websiteId}/events/stats?${range}`),
+    request(
+      'paths-expanded',
+      `/websites/${websiteId}/metrics/expanded?${range}&type=path`,
+    ),
+    request('entry-pages', `/websites/${websiteId}/metrics?${range}&type=entry`),
+    request('exit-pages', `/websites/${websiteId}/metrics?${range}&type=exit`),
+    request('channels', `/websites/${websiteId}/metrics?${range}&type=channel`),
+    request('devices', `/websites/${websiteId}/metrics?${range}&type=device`),
+    request('countries', `/websites/${websiteId}/metrics?${range}&type=country`),
+    request('weekly', `/websites/${websiteId}/sessions/weekly?${range}`),
+    request('session-stats', `/websites/${websiteId}/sessions/stats?${range}`),
+    request('sessions', `/websites/${websiteId}/sessions?${range}&page=1&pageSize=20`),
+    request('event-properties', `/websites/${websiteId}/event-data/fields?${range}`),
+    request(
+      'form-values',
+      `/websites/${websiteId}/event-data/values?${range}&event=lead_audit_submitted&propertyName=submission_type`,
+    ),
+    request(
+      'conversion-source-values',
+      `/websites/${websiteId}/event-data/values?${range}&event=schedule_clicked&propertyName=source`,
+    ),
+    request(
+      'legacy-form-values',
+      `/websites/${websiteId}/event-data/values?${range}&event=lead_form_submitted&propertyName=form`,
+    ),
+    request(
+      'legacy-conversion-source-values',
+      `/websites/${websiteId}/event-data/values?${range}&event=book_call_clicked&propertyName=placement`,
+    ),
+    request('performance-report', '/reports/performance', {
+      ...reportBase,
+      type: 'performance',
+      parameters: reportParameters,
+    }),
+    request('funnel-report', '/reports/funnel', {
+      ...reportBase,
+      type: 'funnel',
+      parameters: {
+        ...reportParameters,
+        steps: [
+          { type: 'path', value: '/audit' },
+          { type: 'event', value: 'lead_audit_started' },
+          { type: 'event', value: 'lead_audit_submitted' },
+        ],
+        window: 30,
+      },
+    }),
+    request('legacy-funnel-report', '/reports/funnel', {
+      ...reportBase,
+      type: 'funnel',
+      parameters: {
+        ...reportParameters,
+        steps: [
+          { type: 'path', value: '/audit' },
+          { type: 'event', value: 'lead_form_started' },
+          { type: 'event', value: 'lead_form_submitted' },
+        ],
+        window: 30,
+      },
+    }),
+    request('attribution-report', '/reports/attribution', {
+      ...reportBase,
+      type: 'attribution',
+      parameters: {
+        ...reportParameters,
+        model: 'first-click',
+        type: 'event',
+        step: 'lead_audit_submitted',
+      },
+    }),
+    request('legacy-attribution-report', '/reports/attribution', {
+      ...reportBase,
+      type: 'attribution',
+      parameters: {
+        ...reportParameters,
+        model: 'first-click',
+        type: 'event',
+        step: 'lead_form_submitted',
+      },
+    }),
+    request('utm-report', '/reports/utm', {
+      ...reportBase,
+      type: 'utm',
+      parameters: reportParameters,
+    }),
+  ]),
+  requestFirstSessionDetails(),
 ]);
+checks.push(...sessionDetailChecks);
 
 console.log(
   JSON.stringify(

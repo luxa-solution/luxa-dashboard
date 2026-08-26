@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { allowedAnalyticsProperties } from '@/lib/analytics/events';
 import {
   compareTrend,
   conversionSeries,
@@ -16,6 +17,11 @@ import {
 } from '@/lib/analytics/public-site';
 import type {
   ActivityCell,
+  AnalyticsSession,
+  AnalyticsSessionActivity,
+  AnalyticsSessionDetail,
+  AnalyticsSessionPage,
+  AnalyticsSessionProperty,
   AnalyticsSummary,
   DateRange,
   DateRangeKey,
@@ -137,6 +143,51 @@ type RealtimeResponse = {
     events?: number;
   };
   timestamp?: number;
+};
+
+type UmamiSession = {
+  id: string;
+  hostname?: string;
+  browser?: string;
+  os?: string;
+  device?: string;
+  screen?: string;
+  language?: string;
+  country?: string;
+  region?: string;
+  subdivision1?: string;
+  city?: string;
+  firstAt?: string;
+  lastAt?: string;
+  visits?: number | string;
+  views?: number | string;
+  events?: number | string;
+  totaltime?: number | string;
+};
+
+type UmamiSessionPage = {
+  data?: UmamiSession[];
+  count?: number;
+  page?: number;
+  pageSize?: number;
+};
+
+type UmamiSessionActivity = {
+  eventId?: string;
+  createdAt?: string;
+  urlPath?: string;
+  urlQuery?: string;
+  referrerDomain?: string;
+  eventType?: number;
+  eventName?: string;
+};
+
+type UmamiSessionProperty = {
+  dataKey?: string;
+  stringValue?: string | null;
+  numberValue?: number | null;
+  dateValue?: string | null;
+  booleanValue?: boolean | null;
 };
 
 type UmamiConfig = {
@@ -380,6 +431,68 @@ function toSummary(
     }));
 }
 
+function sessionSummary(session: UmamiSession): AnalyticsSession {
+  const firstAt = session.firstAt ?? session.lastAt ?? new Date(0).toISOString();
+  const lastAt = session.lastAt ?? session.firstAt ?? firstAt;
+
+  return {
+    id: session.id,
+    hostname: session.hostname ?? '',
+    browser: session.browser ?? 'Unknown browser',
+    operatingSystem: session.os ?? 'Unknown OS',
+    device: session.device ?? 'Unknown device',
+    screen: session.screen ?? 'Unknown screen',
+    language: session.language ?? 'Unknown language',
+    country: session.country ?? 'Unknown country',
+    region: session.region ?? session.subdivision1 ?? 'Unknown region',
+    city: session.city ?? 'Unknown city',
+    firstAt,
+    lastAt,
+    visits: Number(session.visits) || 0,
+    views: Number(session.views) || 0,
+    events: Number(session.events) || 0,
+    totalTimeSeconds: Math.max(0, Number(session.totaltime) || 0),
+  };
+}
+
+function sessionActivity(activity: UmamiSessionActivity): AnalyticsSessionActivity {
+  const eventName = activity.eventName ?? '';
+
+  return {
+    id:
+      activity.eventId ??
+      `${activity.createdAt ?? ''}-${eventName}-${activity.urlPath ?? ''}`,
+    createdAt: activity.createdAt ?? new Date(0).toISOString(),
+    path: activity.urlPath ?? '/',
+    query: activity.urlQuery ?? '',
+    referrer: activity.referrerDomain ?? '',
+    type: activity.eventType === 1 || !eventName ? 'pageview' : 'event',
+    eventName,
+  };
+}
+
+const safeSessionPropertyKeys = new Set<string>(allowedAnalyticsProperties);
+
+function sessionProperties(
+  properties: UmamiSessionProperty[],
+): AnalyticsSessionProperty[] {
+  return properties.flatMap((property) => {
+    if (!property.dataKey || !safeSessionPropertyKeys.has(property.dataKey)) {
+      return [];
+    }
+
+    const value =
+      property.stringValue ??
+      property.numberValue ??
+      property.dateValue ??
+      property.booleanValue;
+
+    return value === null || value === undefined
+      ? []
+      : [{ key: property.dataKey, value: String(value) }];
+  });
+}
+
 function mergeValues(groups: PropertyValue[][]) {
   const totals = new Map<string, number>();
 
@@ -618,6 +731,80 @@ async function getMetric(
       type,
     })}`,
   );
+}
+
+function isSessionId(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+}
+
+export async function getUmamiSessionPage(
+  dateRangeKey: DateRangeKey,
+  options: { page?: number; pageSize?: number; search?: string } = {},
+): Promise<AnalyticsSessionPage | null> {
+  const config = getConfig();
+
+  if (!config) {
+    return null;
+  }
+
+  const { startAt, endAt } = getDateRange(dateRangeKey);
+  const page = Math.max(1, Math.floor(options.page ?? 1));
+  const pageSize = Math.min(50, Math.max(10, Math.floor(options.pageSize ?? 20)));
+  const search = options.search?.trim().slice(0, 120);
+  const params = rangeParams(startAt, endAt, {
+    page: String(page),
+    pageSize: String(pageSize),
+    ...(search ? { search } : {}),
+  });
+  const result = await requestJson<UmamiSessionPage>(
+    config,
+    `/websites/${config.websiteId}/sessions?${params}`,
+  );
+  const sessions = Array.isArray(result.data) ? result.data : [];
+
+  return {
+    data: sessions
+      .filter((session) => typeof session.id === 'string')
+      .map(sessionSummary),
+    count: Math.max(0, Number(result.count) || 0),
+    page: Math.max(1, Number(result.page) || page),
+    pageSize: Math.max(1, Number(result.pageSize) || pageSize),
+  };
+}
+
+export async function getUmamiSessionDetail(
+  sessionId: string,
+  dateRangeKey: DateRangeKey,
+): Promise<AnalyticsSessionDetail | null> {
+  const config = getConfig();
+
+  if (!config || !isSessionId(sessionId)) {
+    return null;
+  }
+
+  const { startAt, endAt } = getDateRange(dateRangeKey);
+  const [session, activity, properties] = await Promise.all([
+    requestJson<UmamiSession>(
+      config,
+      `/websites/${config.websiteId}/sessions/${sessionId}`,
+    ),
+    requestJson<UmamiSessionActivity[]>(
+      config,
+      `/websites/${config.websiteId}/sessions/${sessionId}/activity?${rangeParams(startAt, endAt)}`,
+    ),
+    requestJson<UmamiSessionProperty[]>(
+      config,
+      `/websites/${config.websiteId}/sessions/${sessionId}/properties`,
+    ),
+  ]);
+
+  return {
+    session: sessionSummary(session),
+    activity: activity.map(sessionActivity),
+    properties: sessionProperties(properties),
+  };
 }
 
 export async function getUmamiAnalytics(
@@ -1095,7 +1282,11 @@ export async function getUmamiAnalytics(
     ),
     channels: toSummary(read<MetricPoint[]>('channels', []), 'Visits by channel'),
     countries: toSummary(read<MetricPoint[]>('countries', []), 'Visitors by country'),
-    regions: toSummary(read<MetricPoint[]>('regions', []), 'Visitors by region'),
+    regions: toSummary(
+      read<MetricPoint[]>('regions', []),
+      'Visitors by region',
+      Number.POSITIVE_INFINITY,
+    ),
     cities: toSummary(read<MetricPoint[]>('cities', []), 'Visitors by city'),
     browsers: toSummary(read<MetricPoint[]>('browsers', []), 'Visitors by browser'),
     operatingSystems: toSummary(
