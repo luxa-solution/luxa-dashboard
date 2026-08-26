@@ -91,7 +91,11 @@ export function CreateLeadForm() {
         </div>
 
         <div className="mt-6 grid gap-5 sm:grid-cols-2">
-          <Field label="Full name" name="fullName" error={state.errors?.fullName}>
+          <Field
+            label="Primary contact name"
+            name="fullName"
+            error={state.errors?.fullName}
+          >
             <Input
               id="fullName"
               name="fullName"
