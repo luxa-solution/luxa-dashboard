@@ -281,6 +281,53 @@ export interface AnalyticsAvailability {
   lastUpdated: string;
 }
 
+export interface AnalyticsSession {
+  id: string;
+  hostname: string;
+  browser: string;
+  operatingSystem: string;
+  device: string;
+  screen: string;
+  language: string;
+  country: string;
+  region: string;
+  city: string;
+  firstAt: string;
+  lastAt: string;
+  visits: number;
+  views: number;
+  events: number;
+  totalTimeSeconds: number;
+}
+
+export interface AnalyticsSessionActivity {
+  id: string;
+  createdAt: string;
+  path: string;
+  query: string;
+  referrer: string;
+  type: 'pageview' | 'event';
+  eventName: string;
+}
+
+export interface AnalyticsSessionProperty {
+  key: string;
+  value: string;
+}
+
+export interface AnalyticsSessionDetail {
+  session: AnalyticsSession;
+  activity: AnalyticsSessionActivity[];
+  properties: AnalyticsSessionProperty[];
+}
+
+export interface AnalyticsSessionPage {
+  data: AnalyticsSession[];
+  count: number;
+  page: number;
+  pageSize: number;
+}
+
 export interface LeadQualitySummary {
   label: string;
   value: number;

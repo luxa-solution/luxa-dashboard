@@ -15,6 +15,7 @@ import {
 
 import { ActivityHeatmap } from '@/components/dashboard/activity-heatmap';
 import { AnalyticsChartCard } from '@/components/dashboard/analytics-chart-card';
+import { AnalyticsDirectory } from '@/components/dashboard/analytics-directory';
 import { DashboardHeader } from '@/components/dashboard/dashboard-header';
 import { DashboardSection } from '@/components/dashboard/dashboard-section';
 import { DateRangePicker } from '@/components/dashboard/date-range-picker';
@@ -22,11 +23,16 @@ import { FunnelCard } from '@/components/dashboard/funnel-card';
 import { MetricRail } from '@/components/dashboard/metric-rail';
 import { PageQualityTable } from '@/components/dashboard/page-quality-table';
 import { RealtimeStrip } from '@/components/dashboard/realtime-strip';
+import { SessionExplorer } from '@/components/dashboard/session-explorer';
 import { SourcePerformance } from '@/components/dashboard/source-performance';
 import { WebVitalsPanel } from '@/components/dashboard/web-vitals-panel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { getDashboardAnalytics, normalizeAnalyticsFilters } from '@/lib/analytics/server';
+import {
+  getDashboardAnalytics,
+  getDashboardSessionPage,
+  normalizeAnalyticsFilters,
+} from '@/lib/analytics/server';
 import type { DateRangeKey } from '@/lib/analytics/types';
 import { getAdminUser } from '@/lib/auth/admin';
 
@@ -60,7 +66,12 @@ export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps
     project: params?.project,
     funnel: params?.funnel,
   });
-  const analytics = await getDashboardAnalytics(filters);
+  const analyticsRequest = getDashboardAnalytics(filters);
+  const sessionsRequest = getDashboardSessionPage(filters).catch(() => null);
+  const [analytics, initialSessions] = await Promise.all([
+    analyticsRequest,
+    sessionsRequest,
+  ]);
   const signalCount = analytics.availability.available.length;
   const totalSignals = signalCount + analytics.availability.unavailable.length;
 
@@ -137,6 +148,18 @@ export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps
       </DashboardSection>
 
       <PageQualityTable pages={analytics.pageQuality} />
+
+      <DashboardSection
+        eyebrow="Individual journeys"
+        title="Anonymous session detail"
+        description="A paginated, searchable view of the anonymous sessions Umami records. Select a row to see pages, controlled events, and privacy-safe context."
+      >
+        <SessionExplorer
+          key={filters.dateRange}
+          initialData={initialSessions}
+          dateRange={filters.dateRange}
+        />
+      </DashboardSection>
 
       <DashboardSection
         eyebrow="Acquisition"
@@ -251,6 +274,19 @@ export default async function AnalyticsPage({ searchParams }: AnalyticsPageProps
           ctaSources={analytics.cities}
           devices={analytics.screens}
           labels={['Entry pages', 'Exit pages', 'Regions', 'Cities', 'Screens']}
+        />
+      </DashboardSection>
+
+      <DashboardSection
+        eyebrow="Geographic coverage"
+        title="Every observed region"
+        description="The complete regional distribution from Umami, with pagination and search instead of a top-five preview."
+      >
+        <AnalyticsDirectory
+          title="Regions"
+          description="All regions observed in the selected range, ordered by visitor volume."
+          items={analytics.regions}
+          emptyDescription="Regional detail will appear after Umami records location context."
         />
       </DashboardSection>
     </>
