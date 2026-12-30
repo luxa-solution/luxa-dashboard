@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toTrackingSlug } from '@/lib/marketing/tracking';
+import { webinarSource } from '@/lib/marketing/webinar';
 
 const initialState: CampaignActionState = { message: '' };
 
@@ -26,12 +27,14 @@ function SubmitButton() {
   );
 }
 
-export function CampaignCreateForm() {
+export function CampaignCreateForm({ webinar = false }: { webinar?: boolean }) {
   const router = useRouter();
   const [state, action] = useActionState(createCampaignAction, initialState);
-  const [name, setName] = useState('');
-  const [slug, setSlug] = useState('');
-  const [slugEdited, setSlugEdited] = useState(false);
+  const [name, setName] = useState(
+    webinar ? 'Webinar · Uncovering the Marketing Secret of Winning Brands' : '',
+  );
+  const [slug, setSlug] = useState(webinar ? webinarSource : '');
+  const [slugEdited, setSlugEdited] = useState(webinar);
 
   useEffect(() => {
     if (state.success && state.campaignId)
@@ -74,6 +77,7 @@ export function CampaignCreateForm() {
             id="campaign-slug"
             name="utmCampaign"
             value={slug}
+            readOnly={webinar}
             onChange={(event) => {
               setSlugEdited(true);
               setSlug(toTrackingSlug(event.target.value));

@@ -7,14 +7,23 @@ import { DashboardHeader } from '@/components/dashboard/dashboard-header';
 import { Button } from '@/components/ui/button';
 import { getAdminUser } from '@/lib/auth/admin';
 
-export default async function NewCampaignPage() {
+export default async function NewCampaignPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string }>;
+}) {
   if (!(await getAdminUser())) redirect('/dashboard');
+  const webinar = (await searchParams).type === 'webinar';
   return (
     <>
       <DashboardHeader
         eyebrow="Campaign links / create"
-        title="Name the demand initiative"
-        description="The campaign groups channel links under one immutable reporting key. You can rename the display label later without fragmenting history."
+        title={webinar ? 'Set up the webinar' : 'Name the demand initiative'}
+        description={
+          webinar
+            ? 'Link the January 15 webinar to its existing registration records. You can change the campaign name later.'
+            : 'The campaign groups channel links under one immutable reporting key. You can rename the display label later without fragmenting history.'
+        }
         actions={
           <Button asChild variant="secondary">
             <Link href="/dashboard/campaigns">
@@ -25,7 +34,7 @@ export default async function NewCampaignPage() {
         }
       />
       <section className="rounded-xl border border-border bg-card p-5 sm:p-7">
-        <CampaignCreateForm />
+        <CampaignCreateForm webinar={webinar} />
       </section>
     </>
   );

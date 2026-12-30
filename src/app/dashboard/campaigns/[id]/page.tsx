@@ -12,6 +12,7 @@ import {
 import { CampaignMetricsStrip } from '@/components/campaigns/campaign-metrics';
 import { CopyLinkButton } from '@/components/campaigns/copy-link-button';
 import { LinkCreateForm } from '@/components/campaigns/link-create-form';
+import { WebinarRegistrations } from '@/components/campaigns/webinar-registrations';
 import { DashboardHeader } from '@/components/dashboard/dashboard-header';
 import { DashboardSection } from '@/components/dashboard/dashboard-section';
 import { Badge } from '@/components/ui/badge';
@@ -20,13 +21,23 @@ import { Input } from '@/components/ui/input';
 import { getAdminUser } from '@/lib/auth/admin';
 import { getCampaignOverview } from '@/lib/marketing/repository';
 import { publicCampaignUrl } from '@/lib/marketing/tracking';
-import type { AttributionModel, CampaignRange } from '@/lib/marketing/types';
+import type {
+  AttributionModel,
+  CampaignRange,
+  MarketingCampaign,
+} from '@/lib/marketing/types';
+import { webinarSource } from '@/lib/marketing/webinar';
 
 export const dynamic = 'force-dynamic';
 
 type PageProps = {
   params: Promise<{ id: string }>;
-  searchParams?: Promise<{ range?: string; attribution?: string }>;
+  searchParams?: Promise<{
+    range?: string;
+    attribution?: string;
+    consent?: string;
+    page?: string;
+  }>;
 };
 
 const formatter = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeZone: 'UTC' });
@@ -44,11 +55,12 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
   const overview = await getCampaignOverview({ range, attribution, campaignId: id });
   const campaign = overview.campaigns.find((item) => item.id === id);
   if (!campaign) notFound();
+  const isWebinar = campaign.utmCampaign === webinarSource;
 
   return (
     <>
       <DashboardHeader
-        eyebrow="Campaign links / performance"
+        eyebrow={isWebinar ? 'Campaigns / Webinar' : 'Campaign links / performance'}
         title={campaign.name}
         description={`utm_campaign=${campaign.utmCampaign} · created ${formatter.format(new Date(campaign.createdAt))}`}
         meta={
@@ -56,11 +68,13 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
             <Badge variant={campaign.archivedAt ? 'outline' : 'teal'}>
               {campaign.archivedAt ? 'Archived · links remain live' : 'Active'}
             </Badge>
-            <Badge variant={overview.analyticsAvailable ? 'default' : 'warm'}>
-              {overview.analyticsAvailable
-                ? 'Umami connected'
-                : 'Arrival signals unavailable'}
-            </Badge>
+            {!isWebinar && (
+              <Badge variant={overview.analyticsAvailable ? 'default' : 'warm'}>
+                {overview.analyticsAvailable
+                  ? 'Umami connected'
+                  : 'Arrival signals unavailable'}
+              </Badge>
+            )}
           </div>
         }
         actions={
@@ -73,6 +87,32 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
         }
       />
 
+      {isWebinar ? (
+        <WebinarRegistrations
+          range={query?.range ? range : 'lifetime'}
+          page={query?.page}
+          consent={query?.consent}
+        />
+      ) : (
+        <AuditCampaign campaign={campaign} range={range} attribution={attribution} />
+      )}
+
+      <CampaignControls campaign={campaign} />
+    </>
+  );
+}
+
+function AuditCampaign({
+  campaign,
+  range,
+  attribution,
+}: {
+  campaign: MarketingCampaign;
+  range: CampaignRange;
+  attribution: AttributionModel;
+}) {
+  return (
+    <>
       <form
         method="get"
         className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card p-4"
@@ -229,7 +269,13 @@ export default async function CampaignDetailPage({ params, searchParams }: PageP
           <LinkCreateForm campaignId={campaign.id} />
         </div>
       </DashboardSection>
+    </>
+  );
+}
 
+function CampaignControls({ campaign }: { campaign: MarketingCampaign }) {
+  return (
+    <>
       <DashboardSection
         eyebrow="Governance"
         title="Campaign controls"

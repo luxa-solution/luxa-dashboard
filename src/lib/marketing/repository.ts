@@ -14,6 +14,7 @@ import type {
   MarketingLink,
 } from './types';
 import { addCampaignMetrics, emptyCampaignMetrics } from './types';
+import { webinarSource } from './webinar';
 
 type CampaignRow = {
   id: string;
@@ -107,6 +108,20 @@ export async function getCampaignOverview(
   const start = rangeStart(range, selectedCreatedAt);
   const end = new Date();
 
+  // Count signups without sending attendee details to the campaign library.
+  let registrations: number | null = null;
+  if (
+    !options.campaignId &&
+    campaignRows.some((row) => row.utm_campaign === webinarSource)
+  ) {
+    const result = await supabase
+      .from('webinar_registrations')
+      .select('id', { count: 'exact', head: true })
+      .eq('source', webinarSource)
+      .gte('registered_at', start.toISOString());
+    if (!result.error) registrations = result.count;
+  }
+
   const [statsResult, leadsResult, analytics] = await Promise.all([
     supabase
       .from('marketing_link_daily_stats')
@@ -166,6 +181,7 @@ export async function getCampaignOverview(
       trackingId: row.tracking_id,
       name: row.name,
       utmCampaign: row.utm_campaign,
+      registrations: row.utm_campaign === webinarSource ? registrations : undefined,
       createdAt: row.created_at,
       archivedAt: row.archived_at ?? undefined,
       links: campaignLinks,
@@ -217,6 +233,15 @@ export async function createMarketingLink(input: {
   createdBy: string;
 }) {
   const supabase = getSupabaseAdminClient();
+  const campaign = await supabase
+    .from('marketing_campaigns')
+    .select('utm_campaign')
+    .eq('id', input.campaignId)
+    .single();
+  if (campaign.error) throw campaign.error;
+  if (campaign.data.utm_campaign === webinarSource) {
+    throw new Error('Audit links are unavailable for a webinar.');
+  }
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const publicCode = randomCode();
     const { data, error } = await supabase

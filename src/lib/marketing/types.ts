@@ -35,6 +35,7 @@ export type MarketingCampaign = {
   trackingId: string;
   name: string;
   utmCampaign: string;
+  registrations?: number | null;
   createdAt: string;
   archivedAt?: string;
   links: MarketingLink[];
