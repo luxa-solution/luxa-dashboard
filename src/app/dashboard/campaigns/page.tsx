@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { getAdminUser } from '@/lib/auth/admin';
 import { getCampaignOverview } from '@/lib/marketing/repository';
 import type { CampaignRange } from '@/lib/marketing/types';
+import { webinarSource } from '@/lib/marketing/webinar';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,8 +50,8 @@ export default async function CampaignsPage({ searchParams }: PageProps) {
     <>
       <DashboardHeader
         eyebrow="Growth operations"
-        title="Campaign links"
-        description="Create one durable audit link per channel or creative, then follow demand from the redirect through CRM outcome."
+        title="Campaigns"
+        description="Review webinar registrations and track audit links. Audit and sales totals exclude webinar registrations."
         meta={
           <Badge variant={overview.analyticsAvailable ? 'teal' : 'warm'}>
             {overview.analyticsAvailable
@@ -59,12 +60,21 @@ export default async function CampaignsPage({ searchParams }: PageProps) {
           </Badge>
         }
         actions={
-          <Button asChild>
-            <Link href="/dashboard/campaigns/new">
-              <Plus aria-hidden />
-              New campaign
-            </Link>
-          </Button>
+          <>
+            {!overview.campaigns.some(
+              (campaign) => campaign.utmCampaign === webinarSource,
+            ) && (
+              <Button asChild variant="secondary">
+                <Link href="/dashboard/campaigns/new?type=webinar">Set up webinar</Link>
+              </Button>
+            )}
+            <Button asChild>
+              <Link href="/dashboard/campaigns/new">
+                <Plus aria-hidden />
+                New campaign
+              </Link>
+            </Button>
+          </>
         }
       />
 
@@ -83,10 +93,10 @@ export default async function CampaignsPage({ searchParams }: PageProps) {
               id="campaign-library-heading"
               className="mt-2 text-xl font-semibold tracking-[-0.025em]"
             >
-              Published tracking
+              Campaign library
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              A shared operational record of where every audit link is used.
+              Open a campaign to see its details.
             </p>
           </div>
           <form
@@ -162,33 +172,48 @@ export default async function CampaignsPage({ searchParams }: PageProps) {
                               {campaign.name}
                             </Link>
                             <p className="mt-1 text-xs text-muted-foreground">
-                              {campaign.utmCampaign} · {campaign.links.length} links ·{' '}
-                              {date.format(new Date(campaign.createdAt))}
+                              {campaign.utmCampaign} ·{' '}
+                              {campaign.utmCampaign === webinarSource
+                                ? 'Webinar'
+                                : `${campaign.links.length} links`}{' '}
+                              · {date.format(new Date(campaign.createdAt))}
                             </p>
                           </div>
                         </div>
                       </td>
-                      <td className="px-4 py-4 text-xs text-muted-foreground">
-                        {[...new Set(campaign.links.map((link) => link.source))]
-                          .slice(0, 3)
-                          .join(', ') || 'No links yet'}
-                      </td>
-                      {(
-                        [
-                          'redirectRequests',
-                          'trackedArrivals',
-                          'submittedAudits',
-                          'qualified',
-                          'won',
-                        ] as const
-                      ).map((key) => (
-                        <td
-                          key={key}
-                          className="px-4 py-4 text-right font-semibold tabular-nums"
-                        >
-                          {campaign.metrics[key].toLocaleString()}
+                      {campaign.utmCampaign === webinarSource ? (
+                        <td colSpan={6} className="px-4 py-4">
+                          <Badge variant="teal">
+                            {campaign.registrations == null
+                              ? 'Registrations unavailable'
+                              : `Registrations · ${campaign.registrations.toLocaleString()}`}
+                          </Badge>
                         </td>
-                      ))}
+                      ) : (
+                        <>
+                          <td className="px-4 py-4 text-xs text-muted-foreground">
+                            {[...new Set(campaign.links.map((link) => link.source))]
+                              .slice(0, 3)
+                              .join(', ') || 'No links yet'}
+                          </td>
+                          {(
+                            [
+                              'redirectRequests',
+                              'trackedArrivals',
+                              'submittedAudits',
+                              'qualified',
+                              'won',
+                            ] as const
+                          ).map((key) => (
+                            <td
+                              key={key}
+                              className="px-4 py-4 text-right font-semibold tabular-nums"
+                            >
+                              {campaign.metrics[key].toLocaleString()}
+                            </td>
+                          ))}
+                        </>
+                      )}
                       <td className="px-5 py-4 text-right">
                         <Button asChild variant="ghost" size="sm">
                           <Link href={`/dashboard/campaigns/${campaign.id}`}>
@@ -223,26 +248,33 @@ export default async function CampaignsPage({ searchParams }: PageProps) {
                       <Badge variant="teal">Active</Badge>
                     )}
                   </div>
-                  <dl className="grid grid-cols-3 gap-3 text-xs">
-                    <div>
-                      <dt className="text-muted-foreground">Requests</dt>
-                      <dd className="mt-1 font-semibold">
-                        {campaign.metrics.redirectRequests}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Arrivals</dt>
-                      <dd className="mt-1 font-semibold">
-                        {campaign.metrics.trackedArrivals}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-muted-foreground">Submitted</dt>
-                      <dd className="mt-1 font-semibold">
-                        {campaign.metrics.submittedAudits}
-                      </dd>
-                    </div>
-                  </dl>
+                  {campaign.utmCampaign === webinarSource ? (
+                    <p className="text-sm font-semibold">
+                      Webinar registrations ·{' '}
+                      {campaign.registrations?.toLocaleString() ?? 'Unavailable'}
+                    </p>
+                  ) : (
+                    <dl className="grid grid-cols-3 gap-3 text-xs">
+                      <div>
+                        <dt className="text-muted-foreground">Requests</dt>
+                        <dd className="mt-1 font-semibold">
+                          {campaign.metrics.redirectRequests}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Arrivals</dt>
+                        <dd className="mt-1 font-semibold">
+                          {campaign.metrics.trackedArrivals}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Submitted</dt>
+                        <dd className="mt-1 font-semibold">
+                          {campaign.metrics.submittedAudits}
+                        </dd>
+                      </div>
+                    </dl>
+                  )}
                   <Button asChild variant="secondary" className="w-full">
                     <Link href={`/dashboard/campaigns/${campaign.id}`}>
                       Open campaign
