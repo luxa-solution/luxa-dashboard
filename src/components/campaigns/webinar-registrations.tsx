@@ -88,6 +88,8 @@ export async function WebinarRegistrations({
                   {[
                     'Name',
                     'Email address',
+                    'Company',
+                    'Role',
                     'Language',
                     'Registered (WAT)',
                     'Marketing consent',
@@ -105,6 +107,14 @@ export async function WebinarRegistrations({
                       {row.name}
                     </td>
                     <td className="max-w-72 px-4 py-3 wrap-anywhere">{row.email}</td>
+                    <td className="max-w-52 px-4 py-3 wrap-anywhere" dir="auto">
+                      {row.company_name ?? '—'}
+                    </td>
+                    <td className="px-4 py-3">
+                      {row.company_role === 'owner'
+                        ? 'Owner or founder'
+                        : (row.company_role?.replaceAll('_', ' ') ?? '—')}
+                    </td>
                     <td className="px-4 py-3">
                       {row.locale === 'ar' ? 'Arabic' : 'English'}
                     </td>

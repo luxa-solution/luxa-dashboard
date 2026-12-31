@@ -15,7 +15,10 @@ export async function readRegistrations(
   const filters = registrationFilters(range, page, consent);
   let query = getSupabaseAdminClient()
     .from('webinar_registrations')
-    .select('id,name,email,locale,registered_at,marketing_consent', { count: 'exact' })
+    .select(
+      'id,name,email,locale,registered_at,marketing_consent,company_name,company_role',
+      { count: 'exact' },
+    )
     .eq('source', webinarSource);
   if (filters.since) query = query.gte('registered_at', filters.since);
   if (filters.consent !== 'all')
